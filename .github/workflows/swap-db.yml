@@ -1,0 +1,72 @@
+name: Swap Database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  packages: read
+
+jobs:
+  update-database:
+    name: Update Database Configuration
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Azure login
+        uses: azure/login@v3
+        with:
+          creds: |
+            {
+              "clientSecret": "${{ secrets.AZURE_CLIENT_SECRET }}",
+              "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}",
+              "tenantId": "${{ secrets.AZURE_TENANT_ID }}",
+              "clientId": "${{ secrets.AZURE_CLIENT_ID }}"
+            }
+
+      - name: Get database connection strings
+        run: |
+          APP_A="${{ vars.APP_SERVICE_A }}"
+          APP_B="${{ vars.APP_SERVICE_B }}"
+          RG="${{ vars.RESOURCE_GROUP }}"
+
+          DB_A=$(az webapp config appsettings list \
+            --name "$APP_A" \
+            --resource-group "$RG" \
+            --query "[?name=='DB_NO1'].value | [0]" \
+            --output tsv)
+
+          DB_B=$(az webapp config appsettings list \
+            --name "$APP_B" \
+            --resource-group "$RG" \
+            --query "[?name=='DB_NO1'].value | [0]" \
+            --output tsv)
+
+          echo "DB_A=$DB_A"
+          echo "DB_B=$DB_B"
+
+          echo "DB_A=$DB_A" >> "$GITHUB_ENV"
+          echo "DB_B=$DB_B" >> "$GITHUB_ENV"
+
+      - name: Show DB values
+        run: |
+          echo "DB_A=$DB_A"
+          echo "DB_B=$DB_B"
+
+      - name: Swap database connection strings
+        run: |
+          az webapp config appsettings set \
+            --name "${{ vars.APP_SERVICE_A }}" \
+            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --settings "DB_NO1=$DB_B"
+
+          az webapp config appsettings set \
+            --name "${{ vars.APP_SERVICE_B }}" \
+            --resource-group "${{ vars.RESOURCE_GROUP }}" \
+            --settings "DB_NO1=$DB_A"
+
+      - name: Show DB values
+        run: |
+          echo "DB_A=$DB_A"
+          echo "DB_B=$DB_B"
